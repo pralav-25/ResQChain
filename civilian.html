@@ -668,21 +668,40 @@
         });
 
         // profile: open/close
+        let profilePictureReadVersion = 0;
+
+        function updateProfileDisplay({ name, address, picture, desktopPicture = picture, mobilePicture = picture }) {
+            safeSetText('profile-display-name', name);
+            safeSetText('profile-display-address', address);
+            safeSetText('info-name', name);
+            safeSetText('info-address', address);
+            safeSetText('desktop-profile-name', name);
+            safeSetText('mobile-profile-name', name);
+            profilePicture.src = picture;
+            if (desktopAvatar) desktopAvatar.src = desktopPicture;
+            if (mobileAvatar) mobileAvatar.src = mobilePicture;
+        }
+
         function openProfileModal() {
             // store original values (for cancel)
             window.__profileOriginal = {
                 name: document.getElementById('info-name')?.textContent || '',
                 address: document.getElementById('info-address')?.textContent || '',
-                picture: profilePicture.src
+                picture: profilePicture.src,
+                desktopPicture: desktopAvatar?.src || profilePicture.src,
+                mobilePicture: mobileAvatar?.src || profilePicture.src
             };
             profileModal.classList.remove('hidden');
             setTimeout(()=> profileModal.querySelector('.modal-content')?.classList.replace('scale-95','scale-100'), 10);
         }
         function closeProfileModal(revert=false) {
+            // A completed file read must not restore a preview after Save or discard.
+            profilePictureReadVersion++;
+            if (profilePictureUpload) profilePictureUpload.value = '';
             if (revert && window.__profileOriginal) {
                 document.getElementById('profile-name').value = window.__profileOriginal.name;
                 document.getElementById('profile-address').value = window.__profileOriginal.address;
-                profilePicture.src = window.__profileOriginal.picture;
+                updateProfileDisplay(window.__profileOriginal);
             }
             // reset view/edit states
             editProfileForm.classList.add('hidden');
@@ -702,8 +721,10 @@
         profilePictureUpload?.addEventListener('change', (ev)=> {
             const f = ev.target.files?.[0];
             if (!f) return;
+            const readVersion = ++profilePictureReadVersion;
             const reader = new FileReader();
             reader.onload = (e)=> {
+                if (readVersion !== profilePictureReadVersion) return;
                 profilePicture.src = e.target.result;
                 if (desktopAvatar) desktopAvatar.src = e.target.result;
                 if (mobileAvatar) mobileAvatar.src = e.target.result;
@@ -733,14 +754,7 @@
         applyEditBtn?.addEventListener('click', ()=> {
             const newName = document.getElementById('profile-name').value;
             const newAddress = document.getElementById('profile-address').value;
-            safeSetText('profile-display-name', newName);
-            safeSetText('profile-display-address', newAddress);
-            safeSetText('info-name', newName);
-            safeSetText('info-address', newAddress);
-            const desktopNameEl = document.getElementById('desktop-profile-name');
-            if (desktopNameEl) desktopNameEl.textContent = newName;
-            const mobileNameEl = document.getElementById('mobile-profile-name');
-            if (mobileNameEl) mobileNameEl.textContent = newName;
+            updateProfileDisplay({ name: newName, address: newAddress, picture: profilePicture.src });
 
             editProfileForm.classList.add('hidden');
             viewProfileInfo.classList.remove('hidden');
@@ -753,9 +767,7 @@
             const newAddress = document.getElementById('profile-address').value;
             const newPicture = profilePicture.src;
 
-            if (desktopAvatar) desktopAvatar.src = newPicture;
-            if (mobileAvatar) mobileAvatar.src = newPicture;
-            const mpn = document.getElementById('mobile-profile-name'); if (mpn) mpn.textContent = newName;
+            updateProfileDisplay({ name: newName, address: newAddress, picture: newPicture });
 
             if (document.getElementById('current-password').value && document.getElementById('new-password').value) {
                 alert('Password updated (demo).');
